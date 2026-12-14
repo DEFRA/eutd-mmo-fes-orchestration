@@ -327,10 +327,10 @@ describe('getDraftDocumentHeaders', () => {
   });
 
   it('should return all DRAFTS for a user with the correct user reference', async () => {
-    await createDocument('Foo', 'DRAFT', 'test1', new Date(2020, 0, 27), 'User Reference 1');
-    await createDocument('Foo', 'DRAFT', 'test2', new Date(2020, 0, 27), 'User Reference 2');
-    await createDocument('Foo', 'DRAFT', 'test3', new Date(2020, 0, 27), 'User Reference 3');
-    await createDocument('Foo', 'DRAFT', 'test4', new Date(2020, 0, 27), 'User Reference 4');
+    await createDocument('Foo', 'DRAFT', 'test1', new Date(Date.UTC(2020, 0, 27)), 'User Reference 1');
+    await createDocument('Foo', 'DRAFT', 'test2', new Date(Date.UTC(2020, 0, 27)), 'User Reference 2');
+    await createDocument('Foo', 'DRAFT', 'test3', new Date(Date.UTC(2020, 0, 27)), 'User Reference 3');
+    await createDocument('Foo', 'DRAFT', 'test4', new Date(Date.UTC(2020, 0, 27)), 'User Reference 4');
 
     const expected = [{
       "documentNumber": "test1",
@@ -620,7 +620,7 @@ const createDocument = async (
   userPrincipal: string,
   status: string = 'DRAFT',
   documentNumber: string = 'test',
-  createdAt: Date = new Date(2020, 0, 20),
+  createdAt: Date = new Date(Date.UTC(2020, 0, 20)),
   userReference: String = defaultUserReference,
   exportData?: any
 ) => {

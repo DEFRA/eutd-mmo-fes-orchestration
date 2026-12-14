@@ -102,7 +102,7 @@ export default {
       errors[`catches-${index}-species`] = 'psCatchCertificateDescription';
       return { errors };
     } else if (data.catches.filter((c) => c.productId === productId).length <= 0) {
-       errors[`catches-${index}-species`] = 'psCatchCertificateDescription';
+      errors[`catches-${index}-species`] = 'psCatchCertificateDescription';
     }
 
     return { errors }
@@ -326,7 +326,7 @@ function validateSpeciesInput(ctch: any, index: number, errors: any) {
   // speciesCode: FAO code extracted from the species string (only populated when selecting from dropdown)
   // This ensures users can only select from the dropdown and cannot enter free text
   if (!ctch.species || validateWhitespace(ctch.species) ||
-      !ctch.speciesCode || validateWhitespace(ctch.speciesCode)) {
+    !ctch.speciesCode || validateWhitespace(ctch.speciesCode)) {
     errors[`catches-${index}-species`] = 'psAddCatchDetailsErrorEnterTheFAOCodeOrSpeciesName';
   }
 }
@@ -448,6 +448,8 @@ export async function validateProductDescription(product: any, errors: any) {
     errors['consignmentDescription'] = 'psAddProductDescriptionError'
   } else if (isInvalidLength(product.description, 0, 50)) {
     errors['consignmentDescription'] = 'psAddProductDescriptionCharacterError'
+  } else if (containsEmoji(product.description)) {
+    errors['consignmentDescription'] = "emojiCharactersNotPermitted";
   }
 
   if (!product.commodityCode || validateWhitespace(product.commodityCode) || (await validateCommodityCode(product.commodityCode, applicationConfig.getReferenceServiceUrl())).isError === true) {

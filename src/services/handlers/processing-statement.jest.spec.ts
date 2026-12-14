@@ -387,6 +387,32 @@ describe('calling handler for /create-processing-statement/:documentNumber/add-c
     expect(errors).toEqual(expected);
     expect(mockValidateCommodityCode).toHaveBeenCalled();
   });
+
+  it('with emoji description validates as error', async () => {
+    const currentUrl = '/create-processing-statement/:documentNumber/add-consignment-details/:productIndex';
+    const handler = SUT[currentUrl];
+
+    const data = {
+      catches: [{}],
+      products: [{
+        description: 'some product description 😀',
+        commodityCode: '03051234'
+      }],
+    };
+
+    const { errors } = await handler({
+      data: data,
+      errors: {},
+      params: { productIndex: 0 }
+    });
+
+    const expected = {
+      consignmentDescription: 'emojiCharactersNotPermitted'
+    };
+    expect(errors).toBeTruthy();
+    expect(errors).toEqual(expected);
+    expect(mockValidateCommodityCode).toHaveBeenCalled();
+  });
 });
 
 it('calling handler for /create-processing-statement/:documentNumber/catch-added with missing addAnotherCatch validates as error', async () => {

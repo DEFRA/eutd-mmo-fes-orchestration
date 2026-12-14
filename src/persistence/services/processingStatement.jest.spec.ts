@@ -39,7 +39,7 @@ describe('processingStatement', () => {
     createdBy: string = testUser,
     documentNumber: string = 'test',
     userReference: string = defaultUserReference,
-    createdAt: Date = new Date(2020, 0, 27),
+    createdAt: Date = new Date(Date.UTC(2020, 0, 27)),
     contactId: string = testContact
   ) => {
     await new ProcessingStatementModel({
