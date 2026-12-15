@@ -36,8 +36,6 @@ function getMockObject(pln = "", vessel= "", date ="", vesselOverriddenByAdmin =
   ]
 }
 
-const sinon = require('sinon');
-
 describe('checkVesselWithDate', () => {
   it ("Should return false to show invalid if no vessel name is preset", async () => {
 
@@ -55,7 +53,7 @@ describe('checkVesselWithDate', () => {
   it ("Should return an error when a vessel doesn't have a valid license", async () => {
 
 
-    const stub = sinon.stub(ReferenceService, 'checkVesselLicense').resolves(
+    const stub = jest.spyOn(ReferenceService, 'checkVesselLicense').mockResolvedValue(
       { response : {
         status: 404
       }}
@@ -63,34 +61,34 @@ describe('checkVesselWithDate', () => {
 
     expect(await Service.checkVesselWithDate(getMockObject("boaty", "bty", "05/05/3019"))).toEqual([[false]]);
 
-    stub.restore();
+    stub.mockRestore();
 
 
   });
 
   it ("Should return true when a vessel has a valid license", async () => {
 
-    const stub = sinon.stub(ReferenceService, 'checkVesselLicense').resolves({
+    const stub = jest.spyOn(ReferenceService, 'checkVesselLicense').mockResolvedValue({
       hasValidLicense: true
     });
 
     expect(await Service.checkVesselWithDate(getMockObject("boaty", "bty", "05/05/2019"))).toEqual([[true]]);
-    stub.restore();
+    stub.mockRestore();
 
   });
 
   it("Should return true when vessel has been overridden by an admin", async () => {
 
-    const stub = sinon.stub(ReferenceService, 'checkVesselLicense').resolves(
+    const stub = jest.spyOn(ReferenceService, 'checkVesselLicense').mockResolvedValue(
       { response : {
         status: 404
       }}
     );
 
     expect(await Service.checkVesselWithDate(getMockObject("boaty", "bty", "05/05/2019", true))).toEqual([[true]]);
-    expect(stub.called).toBeFalsy();
+    expect(stub).not.toHaveBeenCalled();
 
-    stub.restore();
+    stub.mockRestore();
 
   });
 })

@@ -2,7 +2,6 @@ import axios from 'axios';
 import logger from '../logger';
 
 import { SessionStoreFactory } from "../session_store/factory";
-import * as RedisSessionStore from "../session_store/redis";
 import ExportPayloadService from "./export-payload.service";
 import * as CatchCertService from "../persistence/services/catchCert";
 import CatchCertificateTransportation  from "./catch-certificate-transport.service";
@@ -22,25 +21,16 @@ import * as LandingsConsolidateService from "./landings-consolidate.service";
 import * as pdfService from 'mmo-ecc-pdf-svc';
 import * as EuCountriesService from './eu-countries.service';
 
-const sinon = require('sinon');
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 jest.setTimeout(30000);
 
-let sandbox: any;
+const sessionStore = new MockSessionStorage();
 
-const sessionStore = sinon.stub(RedisSessionStore);
-
-const sessionStoreFactory = sinon.stub(SessionStoreFactory, "getSessionStore");
-sessionStoreFactory.returns(sessionStore);
+SessionStoreFactory.getSessionStore = jest.fn(SessionStoreFactory.getSessionStore).mockResolvedValue(sessionStore);
 
 beforeAll(() => {
-  sandbox = sinon.createSandbox();
-  sessionStore.readAllFor = () => exportPayload;
-});
-
-afterEach(() => {
-  sandbox.restore();
+  sessionStore.readAllFor.mockResolvedValue(exportPayload);
 });
 
 const USER_ID = 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ12';
@@ -1836,7 +1826,9 @@ describe('save', () => {
 describe('createExportCerticate', () => {
   let stubGetBlockingStatus: any;
   let stubGetBlockingStatuses: any;
+  let stubGeneratePdfAndUpload: jest.SpyInstance;
   let mockExportPayload: any;
+  let mockCompleteDraft: jest.SpyInstance;
   let mockGetExportPayload: jest.SpyInstance;
   let mockGetExportLocation: jest.SpyInstance;
   let mockGetDraft: jest.SpyInstance;
@@ -1857,12 +1849,21 @@ describe('createExportCerticate', () => {
   let mockUpdateConsolidateLandings: jest.SpyInstance;
   let mockSetCatchSubmissionInProgress: jest.SpyInstance;
 
+  const setBlockingStatusForCall = (callIndex: number, error: unknown) => {
+    for (let index = 0; index < callIndex; index += 1) {
+      stubGetBlockingStatus.mockReturnValueOnce(undefined);
+    }
+    stubGetBlockingStatus.mockImplementationOnce(() => {
+      throw error;
+    });
+  };
+
   beforeAll(() => {
     const mockGetExporterDetails = jest.spyOn(CatchCertService, 'getExporterDetails');
     mockGetExportLocation = jest.spyOn(CatchCertService, 'getExportLocation');
     const mockGetCatchCertificateTransportDetails = jest.spyOn(CatchCertificateTransportation, 'getTransportationDetails');
     const mockGetConvservation = jest.spyOn(CatchCertService, 'getConservation');
-    const mockCompleteDraft = jest.spyOn(CatchCertService, 'completeDraft');
+    mockCompleteDraft = jest.spyOn(CatchCertService, 'completeDraft');
     const mockInvalidateDraftCache = jest.spyOn(CatchCertService, 'invalidateDraftCache');
 
     const mockGetLandingsRefreshData = jest.spyOn(VesselLandingsRefresher, 'getLandingsRefreshData');
@@ -1884,11 +1885,11 @@ describe('createExportCerticate', () => {
     mockReportDocumentSubmitted = jest.spyOn(ReferenceDataService, 'reportDocumentSubmitted');
     mockAddIsLegallyDue = jest.spyOn(ReferenceDataService, 'addIsLegallyDue');
 
-    const stubGeneratePdfAndUpload = sinon.stub(pdfService, 'generatePdfAndUpload');
+    stubGeneratePdfAndUpload = jest.spyOn(pdfService, 'generatePdfAndUpload');
 
-    stubGetBlockingStatus = sinon.stub(SystemBlocks, 'getBlockingStatus');
-    stubGetBlockingStatuses = sinon.stub(SystemBlocks, 'getBlockingStatuses');
-    stubGetBlockingStatuses.resolves(new Map());
+    stubGetBlockingStatus = jest.spyOn(SystemBlocks, 'getBlockingStatus');
+    stubGetBlockingStatuses = jest.spyOn(SystemBlocks, 'getBlockingStatuses');
+    stubGetBlockingStatuses.mockResolvedValue(new Map());
 
     mockGetExporterDetails.mockResolvedValue({
       model: {
@@ -1941,7 +1942,7 @@ describe('createExportCerticate', () => {
 
     mockGetLandingsRefreshData.mockReturnValue(null);
     mockRefresh.mockResolvedValue(null);
-    stubGeneratePdfAndUpload.returns({
+    stubGeneratePdfAndUpload.mockReturnValue({
       uri: "_69642de5-e69a-4314-aef6-bda8e7ad67e8.pdf"
     });
 
@@ -2080,9 +2081,13 @@ describe('createExportCerticate', () => {
   });
 
   afterEach(() => {
-    stubGetBlockingStatus.reset();
-    stubGetBlockingStatuses.reset();
-    stubGetBlockingStatuses.resolves(new Map());
+    stubGetBlockingStatus.mockReset();
+    stubGetBlockingStatuses.mockReset();
+    stubGetBlockingStatuses.mockResolvedValue(new Map());
+    stubGeneratePdfAndUpload.mockReturnValue({
+      uri: "_69642de5-e69a-4314-aef6-bda8e7ad67e8.pdf"
+    });
+    mockCompleteDraft.mockResolvedValue(null);
     mockRefreshParallel.mockReset();
     mockRefreshSerial.mockReset();
 
@@ -2107,10 +2112,10 @@ describe('createExportCerticate', () => {
   })
 
   it('should create an export certificate when CC_3c is true for an export with a matching species on a landing', async () => {
-    stubGetBlockingStatus.onCall(0).returns(true);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
-    stubGetBlockingStatuses.resolves(new Map([['CC_3c', true], ['CC_3d', false], ['CC_4a', false]]));
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatuses.mockResolvedValue(new Map([['CC_3c', true], ['CC_3d', false], ['CC_4a', false]]));
 
     const expected = {
       report: [],
@@ -2145,9 +2150,9 @@ describe('createExportCerticate', () => {
     // receives a null draft and exercises the `?? await CatchCertService.getDraft(...)` fallback branch.
     mockGetDraft.mockResolvedValueOnce(null);
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
 
@@ -2167,9 +2172,9 @@ describe('createExportCerticate', () => {
     const mockCatchSubmit = jest.spyOn(ExportPayloadService, 'catchSubmissionForCC').mockReturnValue(undefined as any);
 
     // Ensure blocking status allows submission path
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     // Act
     await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
@@ -2191,9 +2196,9 @@ describe('createExportCerticate', () => {
     const submitSpy = jest.spyOn(require('./reference-data.service'), 'submitToCatchSystem').mockResolvedValue(undefined);
     const setCatchSpy = jest.spyOn(CatchCertService, 'setCatchSubmissionInProgress').mockResolvedValue(undefined);
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
     // FI0-11132: submitToCatchIfEu is fire-and-forget, flush microtasks for nested async calls
@@ -2210,9 +2215,9 @@ describe('createExportCerticate', () => {
     jest.spyOn(EuCountriesService, 'isEuCountry').mockResolvedValue(false);
     const submitSpy = jest.spyOn(require('./reference-data.service'), 'submitToCatchSystem').mockResolvedValue(undefined);
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
 
@@ -2227,9 +2232,9 @@ describe('createExportCerticate', () => {
     const submitSpy = jest.spyOn(require('./reference-data.service'), 'submitToCatchSystem').mockResolvedValue(undefined);
     const setCatchSpy = jest.spyOn(CatchCertService, 'setCatchSubmissionInProgress').mockResolvedValue(undefined);
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
 
@@ -2271,10 +2276,10 @@ describe('createExportCerticate', () => {
       }]
     });
 
-    stubGetBlockingStatus.onCall(0).returns(true);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
-    stubGetBlockingStatuses.resolves(new Map([['CC_3c', true], ['CC_3d', false], ['CC_4a', false]]));
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatuses.mockResolvedValue(new Map([['CC_3c', true], ['CC_3d', false], ['CC_4a', false]]));
 
     const expected = {
       report: [{
@@ -2315,12 +2320,12 @@ describe('createExportCerticate', () => {
     const loggerSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
 
     // ensure flow proceeds past email check by stubbing downstream calls
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
     jest.spyOn(EuCountriesService, 'isEuCountry').mockResolvedValue(false);
-    const pdfSpy = jest.spyOn(pdfService, 'generatePdfAndUpload').mockResolvedValue({ uri: 'fake.pdf' } as any);
-    const completeDraftSpy = jest.spyOn(CatchCertService, 'completeDraft').mockResolvedValue(undefined as any);
+    stubGeneratePdfAndUpload.mockResolvedValue({ uri: 'fake.pdf' } as any);
+    mockCompleteDraft.mockResolvedValue(undefined as any);
 
     await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', null as any, CONTACT_ID).catch(() => { /* ignore thrown for test */ });
 
@@ -2328,8 +2333,6 @@ describe('createExportCerticate', () => {
     const calledWith = loggerSpy.mock.calls.find(call => call[0].includes('Missing email for user'));
     expect(calledWith).toBeDefined();
 
-    pdfSpy.mockRestore();
-    completeDraftSpy.mockRestore();
     loggerSpy.mockRestore();
   });
 
@@ -2357,10 +2360,10 @@ describe('createExportCerticate', () => {
       }]
     });
 
-    stubGetBlockingStatus.onCall(0).returns(true);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
-    stubGetBlockingStatuses.resolves(new Map([['CC_3c', true], ['CC_3d', false], ['CC_4a', false]]));
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatuses.mockResolvedValue(new Map([['CC_3c', true], ['CC_3d', false], ['CC_4a', false]]));
 
     const expected = {
       report: [{
@@ -2425,10 +2428,10 @@ describe('createExportCerticate', () => {
         }]
       });
 
-      stubGetBlockingStatus.onCall(0).returns(true);
-      stubGetBlockingStatus.onCall(1).returns(false);
-      stubGetBlockingStatus.onCall(2).returns(false);
-      stubGetBlockingStatuses.resolves(new Map([['CC_3c', true], ['CC_3d', false], ['CC_4a', false]]));
+      stubGetBlockingStatus.mockReturnValueOnce(true);
+      stubGetBlockingStatus.mockReturnValueOnce(false);
+      stubGetBlockingStatus.mockReturnValueOnce(false);
+      stubGetBlockingStatuses.mockResolvedValue(new Map([['CC_3c', true], ['CC_3d', false], ['CC_4a', false]]));
     });
 
     it('should refresh landings in serial for offline validation', async () => {
@@ -2536,8 +2539,8 @@ describe('createExportCerticate', () => {
 
     it("should catch a log the stack of any errors thrown whilst getting blocked status", async () => {
       const error = new Error('an error has occurred');
-      stubGetBlockingStatus.onCall(2).throws(error);
-      stubGetBlockingStatuses.rejects(error);
+      setBlockingStatusForCall(2, error);
+      stubGetBlockingStatuses.mockRejectedValue(error);
 
       await expect(() => ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID)).rejects.toThrow('an error has occurred');
 
@@ -2549,8 +2552,8 @@ describe('createExportCerticate', () => {
       const error = {
         message: 'an error has occurred'
       };
-      stubGetBlockingStatus.onCall(2).throws(error);
-      stubGetBlockingStatuses.rejects(error);
+      setBlockingStatusForCall(2, error);
+      stubGetBlockingStatuses.mockRejectedValue(error);
 
       await expect(() => ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID)).rejects.toThrow('an error has occurred');
 
@@ -2560,8 +2563,8 @@ describe('createExportCerticate', () => {
 
     it("should throw with empty message when error has no message property (e?.message is undefined)", async () => {
       const error = {}; // no message, no stack properties
-      stubGetBlockingStatus.onCall(2).throws(error);
-      stubGetBlockingStatuses.rejects(error);
+      setBlockingStatusForCall(2, error);
+      stubGetBlockingStatuses.mockRejectedValue(error);
 
       // e?.message is undefined → new Error(undefined) is thrown → message is ""
       await expect(() => ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID)).rejects.toThrow();
@@ -2572,8 +2575,8 @@ describe('createExportCerticate', () => {
 
     it("should save any errors thrown whilst setting status to DRAFT", async () => {
       const error = new Error('an error has occurred');
-      stubGetBlockingStatus.onCall(2).throws(error);
-      stubGetBlockingStatuses.rejects(error);
+      setBlockingStatusForCall(2, error);
+      stubGetBlockingStatuses.mockRejectedValue(error);
       mockUpdateCertificateStatus.mockRejectedValue(error)
 
       await expect(() => ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID)).rejects.toThrow('an error has occurred');
@@ -2648,10 +2651,10 @@ describe('createExportCerticate', () => {
       }]
     });
 
-    stubGetBlockingStatus.onCall(0).returns(true);
-    stubGetBlockingStatus.onCall(1).returns(true);
-    stubGetBlockingStatus.onCall(2).returns(true);
-    stubGetBlockingStatuses.resolves(new Map([['CC_3c', true], ['CC_3d', true], ['CC_4a', true]]));
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatuses.mockResolvedValue(new Map([['CC_3c', true], ['CC_3d', true], ['CC_4a', true]]));
 
     mockReportDocumentSubmitted.mockRejectedValue(new Error('error'));
 
@@ -2690,10 +2693,10 @@ describe('createExportCerticate', () => {
       }]
     });
 
-    stubGetBlockingStatus.onCall(0).returns(true);
-    stubGetBlockingStatus.onCall(1).returns(true);
-    stubGetBlockingStatus.onCall(2).returns(true);
-    stubGetBlockingStatuses.resolves(new Map([['CC_3c', true], ['CC_3d', true], ['CC_4a', true]]));
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatuses.mockResolvedValue(new Map([['CC_3c', true], ['CC_3d', true], ['CC_4a', true]]));
 
     mockUpdateConsolidateLandings.mockRejectedValue(new Error('error'));
 
@@ -2732,10 +2735,10 @@ describe('createExportCerticate', () => {
       }]
     });
 
-    stubGetBlockingStatus.onCall(0).returns(true);
-    stubGetBlockingStatus.onCall(1).returns(true);
-    stubGetBlockingStatus.onCall(2).returns(true);
-    stubGetBlockingStatuses.resolves(new Map([['CC_3c', true], ['CC_3d', true], ['CC_4a', true]]));
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatus.mockReturnValueOnce(true);
+    stubGetBlockingStatuses.mockResolvedValue(new Map([['CC_3c', true], ['CC_3d', true], ['CC_4a', true]]));
 
     const expected = {
       report: [],
@@ -2778,9 +2781,9 @@ describe('createExportCerticate', () => {
       model: null as any
     });
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     const result = await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
 
@@ -2795,9 +2798,9 @@ describe('createExportCerticate', () => {
       model: undefined as any
     });
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     const result = await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
 
@@ -2810,9 +2813,9 @@ describe('createExportCerticate', () => {
 
     mockGetTransportations.mockResolvedValueOnce(null as any);
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     const result = await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
 
@@ -2825,9 +2828,9 @@ describe('createExportCerticate', () => {
 
     mockGetTransportations.mockResolvedValueOnce({ invalid: 'data' } as any);
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     const result = await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
 
@@ -2887,9 +2890,9 @@ describe('createExportCerticate', () => {
     // FI0-11132: reset reportDocumentSubmitted to prevent leaking mockRejectedValue from prior test
     mockReportDocumentSubmitted.mockResolvedValue(null);
 
-    stubGetBlockingStatus.onCall(0).returns(false);
-    stubGetBlockingStatus.onCall(1).returns(false);
-    stubGetBlockingStatus.onCall(2).returns(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
+    stubGetBlockingStatus.mockReturnValueOnce(false);
 
     await ExportPayloadService.createExportCertificate('Bob', 'GBR-2020-CC-F9F69D192', 'foo@foo.com', CONTACT_ID);
     await new Promise(process.nextTick);
