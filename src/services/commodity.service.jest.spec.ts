@@ -1,6 +1,5 @@
 import * as jsonfile from "jsonfile";
 
-const sinon = require("sinon");
 import CommodityService from "./commodity.service";
 
 describe("CatchService.searchCC", () => {
@@ -10,14 +9,18 @@ describe("CatchService.searchCC", () => {
   });
 
   it("should thrown an error if commodity codes cannot be read", async () => {
-    const mockJsonFile = sinon.stub(jsonfile, "readFile").yields(new Error("a"));
+    const mockJsonFile = jest.spyOn(jsonfile, "readFile").mockImplementation((_filePath, options) => {
+      const callback = options as unknown as jsonfile.ReadCallback;
+      callback(new Error("a"), undefined);
+      return Promise.resolve();
+    });
     let error;
     try {
       await CommodityService.searchCC();
     } catch (e) {
       error = e;
     }
-    mockJsonFile.restore();
+    mockJsonFile.mockRestore();
     expect(error).toBeTruthy();
     expect(error.message).toBe("Cannot readAll commodity codes");
   });
