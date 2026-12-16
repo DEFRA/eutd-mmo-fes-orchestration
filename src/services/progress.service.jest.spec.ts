@@ -14,8 +14,18 @@ import logger from '../logger';
 import { Transport } from '../persistence/schema/frontEndModels/transport';
 import { StorageDocumentProgress } from '../persistence/schema/frontEndModels/storageDocument';
 import axios from 'axios';
+import * as UkCountryValidation from '../helpers/ukCountryValidation';
 
 jest.mock('axios');
+
+const ukOfficialCountryName = 'United Kingdom of Great Britain and Northern Ireland (the)';
+let mockIsUkCountry: jest.SpyInstance;
+
+beforeEach(() => {
+  mockIsUkCountry = jest.spyOn(UkCountryValidation, 'isUkCountry');
+  mockIsUkCountry.mockImplementation(async (country: string | undefined) => country?.trim() === ukOfficialCountryName);
+});
+
 describe('get', () => {
   const documentNumber = 'document123';
   const userPrincipal = 'Bob';
@@ -4638,7 +4648,7 @@ describe('getProcessingStatementProgress', () => {
         plantBuildingNumber: 'plantBuildingNumber',
         plantSubBuildingName: 'plantSubBuildingName',
         plantStreetName: 'plantStreetName',
-        plantCountry: 'plantCountry',
+        plantCountry: ukOfficialCountryName,
         plantCounty: 'plantCounty',
         plantTownCity: 'London',
         plantPostcode: 'SE37 6YH',
@@ -4729,6 +4739,72 @@ describe('getProcessingStatementProgress', () => {
 
     expect(result).toStrictEqual(expected);
     expect(mockValidateSpeciesName).toHaveBeenCalled();
+  });
+
+  it('will return INCOMPLETE processingPlant when plant country is non-UK', async () => {
+    mockProcessingStatementDraft.mockResolvedValue({
+      exportData: {
+        plantName: 'Plant Name',
+        plantApprovalNumber: '12345',
+        personResponsibleForConsignment: 'Isaac',
+        plantPostcode: 'SE37 6YH',
+        plantAddressOne: 'London',
+        plantCountry: 'France'
+      },
+    });
+
+    const result = await ProgressService.getProcessingStatementProgress(
+      userPrincipal,
+      documentNumber,
+      contactId
+    );
+
+    expect(result.progress['processingPlant']).toBe(ProgressStatus.INCOMPLETE);
+    expect(mockIsUkCountry).toHaveBeenCalledWith('France');
+  });
+
+  it('will return INCOMPLETE processingPlant when plant country is missing', async () => {
+    mockProcessingStatementDraft.mockResolvedValue({
+      exportData: {
+        plantName: 'Plant Name',
+        plantApprovalNumber: '12345',
+        personResponsibleForConsignment: 'Isaac',
+        plantPostcode: 'SE37 6YH',
+        plantAddressOne: 'London',
+        plantCountry: undefined
+      },
+    });
+
+    const result = await ProgressService.getProcessingStatementProgress(
+      userPrincipal,
+      documentNumber,
+      contactId
+    );
+
+    expect(result.progress['processingPlant']).toBe(ProgressStatus.INCOMPLETE);
+  });
+
+  it('will return INCOMPLETE processingPlant when UK lookup fails', async () => {
+    mockIsUkCountry.mockResolvedValueOnce(false);
+    mockProcessingStatementDraft.mockResolvedValue({
+      exportData: {
+        plantName: 'Plant Name',
+        plantApprovalNumber: '12345',
+        personResponsibleForConsignment: 'Isaac',
+        plantPostcode: 'SE37 6YH',
+        plantAddressOne: 'London',
+        plantCountry: ukOfficialCountryName
+      },
+    });
+
+    const result = await ProgressService.getProcessingStatementProgress(
+      userPrincipal,
+      documentNumber,
+      contactId
+    );
+
+    expect(result.progress['processingPlant']).toBe(ProgressStatus.INCOMPLETE);
+    expect(mockIsUkCountry).toHaveBeenCalledWith(ukOfficialCountryName);
   });
 });
 
@@ -6325,6 +6401,7 @@ describe('getStorageDocumentProgress', () => {
           facilityPostcode: 'SW1A 1AA',
           facilityArrivalDate: '15/01/2026',
           facilityStorage: 'Frozen storage',
+          facilityCountry: ukOfficialCountryName,
           arrivalTransportation: {
             departureDate: '14/01/2026',
             exportedTo: {
@@ -6360,6 +6437,105 @@ describe('getStorageDocumentProgress', () => {
       const result = await ProgressService.getStorageDocumentProgress(userPrincipal, documentNumber, contactId);
 
       expect((result.progress as StorageDocumentProgress).storageFacilities).toBe(ProgressStatus.COMPLETED);
+    });
+
+    it('should return INCOMPLETE storageFacilities when facility country is non-UK', async () => {
+      mockStorageDocumentDraft.mockResolvedValue({
+        exportData: {
+          catches: [],
+          facilityName: 'Cold Storage Facility',
+          facilityAddressOne: '123 Storage Lane',
+          facilityTownCity: 'London',
+          facilityPostcode: 'SW1A 1AA',
+          facilityArrivalDate: '15/01/2026',
+          facilityStorage: 'Frozen storage',
+          facilityCountry: 'France',
+          arrivalTransportation: {
+            departureDate: '14/01/2026',
+            exportedTo: {
+              officialCountryName: 'UK',
+              isoCodeAlpha2: 'GB',
+              isoCodeAlpha3: 'GBR',
+              isoNumericCode: '826'
+            },
+            pointOfDestination: 'London Port',
+            vehicle: 'truck',
+            departurePlace: 'port',
+            cmr: 'false'
+          },
+        }
+      });
+
+      const result = await ProgressService.getStorageDocumentProgress(userPrincipal, documentNumber, contactId);
+
+      expect((result.progress as StorageDocumentProgress).storageFacilities).toBe(ProgressStatus.INCOMPLETE);
+      expect(mockIsUkCountry).toHaveBeenCalledWith('France');
+    });
+
+    it('should return INCOMPLETE storageFacilities when facility country is missing', async () => {
+      mockStorageDocumentDraft.mockResolvedValue({
+        exportData: {
+          catches: [],
+          facilityName: 'Cold Storage Facility',
+          facilityAddressOne: '123 Storage Lane',
+          facilityTownCity: 'London',
+          facilityPostcode: 'SW1A 1AA',
+          facilityArrivalDate: '15/01/2026',
+          facilityStorage: 'Frozen storage',
+          facilityCountry: undefined,
+          arrivalTransportation: {
+            departureDate: '14/01/2026',
+            exportedTo: {
+              officialCountryName: 'UK',
+              isoCodeAlpha2: 'GB',
+              isoCodeAlpha3: 'GBR',
+              isoNumericCode: '826'
+            },
+            pointOfDestination: 'London Port',
+            vehicle: 'truck',
+            departurePlace: 'port',
+            cmr: 'false'
+          },
+        }
+      });
+
+      const result = await ProgressService.getStorageDocumentProgress(userPrincipal, documentNumber, contactId);
+
+      expect((result.progress as StorageDocumentProgress).storageFacilities).toBe(ProgressStatus.INCOMPLETE);
+    });
+
+    it('should return INCOMPLETE storageFacilities when UK country lookup fails', async () => {
+      mockIsUkCountry.mockResolvedValueOnce(false);
+      mockStorageDocumentDraft.mockResolvedValue({
+        exportData: {
+          catches: [],
+          facilityName: 'Cold Storage Facility',
+          facilityAddressOne: '123 Storage Lane',
+          facilityTownCity: 'London',
+          facilityPostcode: 'SW1A 1AA',
+          facilityArrivalDate: '15/01/2026',
+          facilityStorage: 'Frozen storage',
+          facilityCountry: ukOfficialCountryName,
+          arrivalTransportation: {
+            departureDate: '14/01/2026',
+            exportedTo: {
+              officialCountryName: 'UK',
+              isoCodeAlpha2: 'GB',
+              isoCodeAlpha3: 'GBR',
+              isoNumericCode: '826'
+            },
+            pointOfDestination: 'London Port',
+            vehicle: 'truck',
+            departurePlace: 'port',
+            cmr: 'false'
+          },
+        }
+      });
+
+      const result = await ProgressService.getStorageDocumentProgress(userPrincipal, documentNumber, contactId);
+
+      expect((result.progress as StorageDocumentProgress).storageFacilities).toBe(ProgressStatus.INCOMPLETE);
+      expect(mockIsUkCountry).toHaveBeenCalledWith(ukOfficialCountryName);
     });
 
     it('should return INCOMPLETE storageFacilities when facility arrival date is not after arrival transportation departure date', async () => {
@@ -6673,6 +6849,7 @@ describe('getStorageDocumentProgress', () => {
           facilityArrivalDate: '20/01/2026',
           facilityApprovalNumber: 'UK/ABC/001',
           facilityStorage: 'Frozen',
+          facilityCountry: ukOfficialCountryName,
           arrivalTransportation: {
             departureDate: '14/01/2026',
             exportedTo: {
@@ -7284,6 +7461,7 @@ describe('Processing Statement Progress - processingPlant COMPLETED branch', () 
         personResponsibleForConsignment: 'John Doe',
         plantPostcode: 'TE1 1ST',
         plantAddressOne: '123 Test Street',
+        plantCountry: ukOfficialCountryName,
       }
     });
 
