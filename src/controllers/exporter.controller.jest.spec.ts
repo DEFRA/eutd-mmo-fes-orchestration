@@ -1,5 +1,4 @@
 import * as Hapi from "@hapi/hapi";
-const sinon = require('sinon');
 import ExporterController from './exporter.controller';
 import ExporterService from '../services/exporter.service';
 import * as CatchCertService from '../persistence/services/catchCert';
@@ -249,7 +248,7 @@ describe('Exporter Controller', () => {
       app : {claims: {sub: 'Bob'}}
     };
 
-    const res = sinon.fake();
+    const res = jest.fn() as unknown as Hapi.ResponseToolkit<Hapi.ReqRefDefaults>;
     let mockAddExporterDetails;
 
     const addExporterResponse = {test: 'test'};
