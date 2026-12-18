@@ -19,44 +19,31 @@
     "mongodb-memory-server": {
       "tmp": "^0.2.1"
     },
-    "tar": "7.5.22",
+    "tar": "^8.0.2",
     "diff": "8.0.3",
     "js-yaml": "4.3.2",
-    "nyc": {
-      "istanbul-lib-processinfo": {
-        "uuid": "11.1.1"
-      }
-    },
     "jest-junit": {
       "uuid": "11.1.1"
     },
     "mmo-ecc-pdf-svc": {
       "uuid": "11.1.1"
+    },
+    "@jest/reporters": {
+      "glob": "^15.0.5"
+    },
+    "jest-config": {
+      "glob": "^15.0.5"
+    },
+    "jest-runtime": {
+      "glob": "^15.0.5"
+    },
+    "test-exclude": {
+      "glob": "^15.0.5",
+      "minimatch": "^11.0.13"
+    },
+    "eslint": {
+      "file-entry-cache": "^11.1.5"
     }
-  },
-  "nyc": {
-    "extension": [
-      ".ts",
-      ".tsx"
-    ],
-    "exclude": [
-      "config.ts",
-      "**/*.js",
-      "**/*.d.ts",
-      "dist",
-      "mock_data",
-      "coverage",
-      "test",
-      "src/validators/interfaces",
-      "src/session_store/storeable.ts",
-      "src/app_settings.ts",
-      "src/start.ts"
-    ],
-    "reporter": [
-      "html"
-    ],
-    "all": true,
-    "check-coverage": true
   },
   "dependencies": {
     "@azure/event-hubs": "^5.11.4",
@@ -88,7 +75,7 @@
     "jsonwebtoken": "^9.0.3",
     "jwks-rsa": "3.1.0",
     "lodash": "^4.18.1",
-    "mmo-ecc-pdf-svc": "2.4.42",
+    "mmo-ecc-pdf-svc": "2.4.43",
     "moment": "^2.30.1",
     "mongodb": "^7.5.0",
     "mongoose": "^9.8.0",
@@ -110,7 +97,6 @@
     "@types/nock": "11.1.0",
     "@types/node": "^24.13.1",
     "@types/qs": "^6.15.0",
-    "@types/tape": "5.6.4",
     "@types/uuid": "10.0.0",
     "@typescript-eslint/eslint-plugin": "^8.72.0",
     "@typescript-eslint/parser": "^8.72.0",
@@ -127,12 +113,10 @@
     "nock": "13.5.4",
     "nodemon": "^3.1.4",
     "npm-run-all2": "^8.0.4",
-    "nyc": "^17.1.0",
     "prettier": "^3.8.3",
     "sinon": "19.0.2",
     "source-map-support": "0.5.21",
     "tap-junit": "^5.0.3",
-    "tape": "5.8.1",
     "ts-jest": "^29.4.9",
     "ts-mockito": "2.6.1",
     "ts-node": "^10.9.2",
