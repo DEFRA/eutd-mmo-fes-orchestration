@@ -38,6 +38,7 @@ import planeSchema from "../schemas/catchcerts/planeSchema";
 import containerVesselSchema from "../schemas/catchcerts/containerVesselSchema";
 import ServiceNames from "../validators/interfaces/service.name.enum";
 import { validateTruckNationality } from '../helpers/transportValidation';
+import { isUkCountry } from '../helpers/ukCountryValidation';
 
 export default class ProgressService {
 
@@ -620,11 +621,15 @@ export default class ProgressService {
     const hasValidHealthCertificate = (exportHealthCertificate: string): boolean =>
       /^\d{2}\/\d\/\d{6}$/.test(exportHealthCertificate);
 
-    const processingPlant = data?.exportData?.plantName?.trim() &&
+    const processingPlantFieldsPresent = data?.exportData?.plantName?.trim() &&
       data?.exportData?.plantApprovalNumber?.trim() &&
       data.exportData.personResponsibleForConsignment?.trim() &&
       data?.exportData?.plantPostcode?.trim() &&
-      data.exportData.plantAddressOne?.trim()
+      data.exportData.plantAddressOne?.trim();
+    const hasUkProcessingPlantCountry = processingPlantFieldsPresent
+      ? await isUkCountry(data?.exportData?.plantCountry)
+      : false;
+    const processingPlant = processingPlantFieldsPresent && hasUkProcessingPlantCountry
       ? ProgressStatus.COMPLETED
       : ProgressStatus.INCOMPLETE;
     const exportHealthCertificate =
@@ -678,7 +683,14 @@ export default class ProgressService {
     // Check if facility arrival date is after the departure date from arrival transportation
     const facilityStatus = ProgressService.getStorageFacilityStatus(data?.exportData?.facilityName, data?.exportData?.facilityAddressOne, data?.exportData?.facilityTownCity, data?.exportData?.facilityPostcode, data?.exportData?.facilityArrivalDate, data?.exportData?.facilityStorage);
     const isFacilityArrivalDateAfterDeparture = ProgressService.isFacilityArrivalAfterTransportDeparture(data?.exportData?.arrivalTransportation, data?.exportData?.facilityArrivalDate);
-    const storageFacilitiesStatus = data?.exportData?.arrivalTransportation && isFacilityArrivalDateAfterDeparture && !hasFacilityValidationErrors ? facilityStatus : ProgressStatus.INCOMPLETE;
+    const hasStorageFacilityCoreRequirementsMet = data?.exportData?.arrivalTransportation && isFacilityArrivalDateAfterDeparture && !hasFacilityValidationErrors;
+
+    const hasUkStorageFacilityCountry = hasStorageFacilityCoreRequirementsMet && facilityStatus === ProgressStatus.COMPLETED
+      ? await isUkCountry(data?.exportData?.facilityCountry)
+      : false;
+    const storageFacilitiesStatus = hasStorageFacilityCoreRequirementsMet && facilityStatus === ProgressStatus.COMPLETED && hasUkStorageFacilityCountry
+      ? ProgressStatus.COMPLETED
+      : ProgressStatus.INCOMPLETE;
 
     // Check if departure transportation date is after arrival transportation departure date
     const isDepartureAfterArrival = data?.exportData?.arrivalTransportation ? ProgressService.isDepartureTransportAfterArrivalTransport(data?.exportData?.transportation, data?.exportData?.arrivalTransportation) : true;

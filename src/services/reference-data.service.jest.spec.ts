@@ -7,7 +7,6 @@ import { Vessel } from '../persistence/schema/frontEndModels/payload';
 import { ICcQueryResult } from '../persistence/schema/onlineValidationResult';
 jest.mock('uuid', () => ({ v4: () =>  'some-uuid'}));
 
-const sinon = require('sinon');
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
@@ -37,14 +36,14 @@ describe('getConversionFactors', () => {
   it('should handle GET error of conversion factors from the reference reader', async() => {
     const error = 'Network Error';
 
-    const mockLoggerError = sinon.spy(logger, 'error');
+    const mockLoggerError = jest.spyOn(logger, 'error');
 
     mockedAxios.get.mockRejectedValueOnce(new Error(error));
     await expect(SUT.getConversionFactors(mockedAxios)).rejects.toThrow('Network Error');
     expect(axios.get).toHaveBeenCalled();
-    expect(mockLoggerError.getCall(0).args[0]).toEqual(`[GET-CONVERSION-FACTORS][ERROR] Error: Network Error`);
+    expect(mockLoggerError).toHaveBeenNthCalledWith(1, `[GET-CONVERSION-FACTORS][ERROR] Error: Network Error`);
 
-    mockLoggerError.restore();
+    mockLoggerError.mockRestore();
   });
 });
 

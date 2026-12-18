@@ -1,30 +1,20 @@
 import { SessionStoreFactory } from "../session_store/factory";
-import * as SessionStore from "../session_store/redis";
 import * as CatchCertService from "../persistence/services/catchCert";
 import conservationService from './conservation.service';
 import { Conservation } from "../persistence/schema/frontEndModels/conservation";
 import { MockSessionStorage } from "../../test/session_store/mock";
 import * as SessionManager from "../helpers/sessionManager"
 
-const sinon = require('sinon');
-
-let sandbox;
-const sessionStore = sinon.stub(SessionStore);
-const sessionStoreFactory = sinon.stub(SessionStoreFactory, "getSessionStore");
-sessionStoreFactory.returns(sessionStore);
+const sessionStore = new MockSessionStorage();
+SessionStoreFactory.getSessionStore = jest.fn(SessionStoreFactory.getSessionStore).mockResolvedValue(sessionStore);
 const conservationSample = { someData: "some data" };
 const contactId = 'contactBob';
 
 
 let mockGetDraftData;
 beforeAll(() => {
-  sandbox = sinon.createSandbox();
-  sessionStore.readAllFor = () => conservationSample;
-  sessionStore.writeAllFor = () => conservationSample;
-});
-
-afterEach(() => {
-  sandbox.restore();
+  sessionStore.readAllFor.mockResolvedValue(conservationSample);
+  sessionStore.writeAllFor.mockResolvedValue(conservationSample);
 });
 
 describe('Get Conservation', () => {
